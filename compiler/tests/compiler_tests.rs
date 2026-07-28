@@ -307,3 +307,52 @@ Response.
         "response gather must not be nested inside options: {json}"
     );
 }
+
+/// A bare name that is neither a variable nor any read-count target must fail
+/// compilation (inklecate: "Unresolved variable"), not silently emit a `VAR?`
+/// that reads 0 at runtime.
+#[test]
+fn unresolved_bare_name_fails_compilation() {
+    let ink = "== k ==\n* {missing_label} [z]\n  -> DONE\n";
+    let err = Compiler::new().compile(ink).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("Unresolved variable: missing_label"),
+        "got: {err}"
+    );
+}
+
+/// A dotted path that resolves to no flow, label or list item must fail
+/// compilation (inklecate: "Could not find target for read count"), not
+/// silently emit a textual `CNT?` that reads 0 at runtime.
+#[test]
+fn unresolved_read_count_path_fails_compilation() {
+    let ink = "== k ==\nHello.\n{other.thing}\n-> DONE\n";
+    let err = Compiler::new().compile(ink).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("Could not find target for read count: other.thing"),
+        "got: {err}"
+    );
+}
+
+/// Globals, params, temps, lists, list items and flow read counts must all
+/// still pass the unresolved-name validation.
+#[test]
+fn known_names_pass_unresolved_name_validation() {
+    let ink = r#"
+VAR score = 0
+CONST LIMIT = 10
+LIST moods = happy, (sad)
+== k(bonus) ==
+~ temp local = score + bonus + LIMIT
+{local > 0: big} {moods ? happy: cheerful}
+{k} {other} {other.s} {moods.happy}
+-> DONE
+== other ==
+= s
+done
+-> DONE
+"#;
+    Compiler::new().compile(ink).unwrap();
+}
