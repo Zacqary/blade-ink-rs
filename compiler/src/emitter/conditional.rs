@@ -6,9 +6,19 @@ fn emit_condition(
 ) -> Result<(), CompilerError> {
     match condition {
         Condition::Bool(value) => out.push(json!(value)),
-        Condition::FunctionCall(name) => {
-            out.push(json!({"f()": name}));
-        }
+        // `{ foo(): … }` is parsed as its own condition variant, but it is an
+        // ordinary zero-argument call: delegate so it resolves through the same
+        // rules as a call anywhere else in an expression (builtin token,
+        // EXTERNAL, divert-target variable, plain function).
+        Condition::FunctionCall(name) => emit_expression_ctx(
+            &Expression::FunctionCall {
+                name: name.clone(),
+                args: Vec::new(),
+            },
+            out,
+            Some(context),
+            Some(scope),
+        ),
         Condition::Expression(Expression::Variable(name))
             if scope.resolve_choice_label(name).is_some() =>
         {
