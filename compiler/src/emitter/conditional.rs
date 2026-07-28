@@ -6,29 +6,21 @@ fn emit_condition(
 ) -> Result<(), CompilerError> {
     match condition {
         Condition::Bool(value) => out.push(json!(value)),
-        Condition::FunctionCall(name) => {
-            out.push(json!({"f()": name}));
-        }
-        Condition::Expression(Expression::Variable(name))
-            if scope.resolve_choice_label(name).is_some() =>
-        {
-            // Labels are stored as absolute paths now
-            out.push(json!({"CNT?": scope.resolve_choice_label(name).unwrap()}));
-        }
-        Condition::Expression(Expression::Variable(name))
-            if context.qualified_choice_labels.contains_key(name) =>
-        {
-            out.push(json!({"CNT?": context.qualified_choice_labels[name]}));
-        }
-        Condition::Expression(Expression::Variable(name))
-            if context.top_flow_names.contains(name) || scope.child_flow_names.contains(name) =>
-        {
-            out.push(json!({"CNT?": scope.resolve_divert_target(name, context)}));
-        }
-        // Fully-qualified path like knot.stitch.label — treat as CNT? visit count
-        Condition::Expression(Expression::Variable(name)) if name.contains('.') => {
-            out.push(json!({"CNT?": name}));
-        }
+        // `{ foo(): … }` is parsed as its own condition variant, but it is an
+        // ordinary zero-argument call: delegate so it resolves through the same
+        // rules as a call anywhere else in an expression (builtin token,
+        // EXTERNAL, divert-target variable, plain function).
+        Condition::FunctionCall(name) => emit_expression_ctx(
+            &Expression::FunctionCall {
+                name: name.clone(),
+                args: Vec::new(),
+            },
+            out,
+            Some(context),
+            Some(scope),
+        ),
+        // Labels, flow names and read-count paths all resolve through the
+        // shared variable ladder in `emit_expression_ctx`.
         Condition::Expression(expression) => {
             emit_expression_ctx(expression, out, Some(context), Some(scope))
         }
